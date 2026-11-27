@@ -160,11 +160,7 @@ static mrbc_irep * load_irep_1(mrbc_vm *vm, const uint8_t *bin, int *len)
   irep.debug_info = NULL;
 #endif
 #if defined(MRBC_PARSE_LVAR_SECTION)
-  irep.lvar_sym_ids = (uint16_t*)mrbc_raw_calloc(irep.nlocals - 1, sizeof(uint16_t)); // 0番目はselfなので1減らす
-  if(!irep.lvar_sym_ids) {
-    mrbc_raise(vm, MRBC_CLASS(Exception), "Cannot allocate");
-    return NULL;
-  }
+  irep.lvar_sym_ids = NULL;
 #endif
 
   // POOL block
@@ -345,9 +341,7 @@ static void *load_debug_record(mrbc_vm *vm, mrbc_irep *irep, const uint8_t *bin,
       mrbc_raisef(vm, MRBC_CLASS(NotImplementedError), "Not implemented (line_type=%d)", line_type);
       return NULL;
     case 2: // line_packed_map
-      uint8_t *packed_map = (uint8_t*)mrbc_raw_calloc(line_entry_count, sizeof(uint8_t));
-      memcpy(packed_map, bin, line_entry_count);
-      file->lines.packed_map = packed_map;
+      file->lines.packed_map = bin;
       bin += line_entry_count;
       break;
     default:
@@ -373,33 +367,23 @@ static void *load_debug_records(mrbc_vm *vm, mrbc_irep *irep, const uint8_t *bin
     total_len += l;
   }
 
-  *len = total_len;
+  if(len) *len = total_len;
   return NULL;
 }
 
 static void *load_debug(mrbc_vm *vm, const uint8_t *bin) {
-  bin += sizeof(DBG); // "DBG\0"
-  uint32_t section_len = bin_to_uint32(bin); bin += sizeof(uint32_t);
+  bin += sizeof(DBG) + sizeof(uint32_t); // "DBG\0" + section_len
   uint16_t filenames_num = bin_to_uint16(bin); bin += sizeof(uint16_t);
 
-  char **filenames = (char**)mrbc_raw_calloc(filenames_num, sizeof(char*));
+  vm->debug_filenames_num = filenames_num;
+  vm->debug_filenames_tbl = bin;
 
   for(int i = 0; i < filenames_num; i++) {
-    uint16_t filename_len = bin_to_uint16(bin); bin += sizeof(uint16_t);
-  
-    char *filename = (char*)mrbc_raw_calloc(filename_len + 1, sizeof(char)); // '\0'分を +1
-    memcpy(filename, bin, filename_len);
-    filename[filename_len] = '\0';
-
-    filenames[i] = filename;
-    bin += filename_len;
+    uint16_t filename_len = bin_to_uint16(bin);
+    bin += sizeof(uint16_t) + filename_len * sizeof(uint8_t);
   }
 
-  int len;
-  load_debug_records(vm, vm->top_irep, bin, &len);
-
-  vm->debug_filenames_num = filenames_num;
-  vm->debug_filenames = filenames;
+  load_debug_records(vm, vm->top_irep, bin, NULL);
 
   return NULL;
 }
@@ -430,12 +414,10 @@ static void mrbc_irep_debug_info_free(mrbc_irep_debug_info *info) {
 #if defined(MRBC_PARSE_LVAR_SECTION)
 static void *load_lvar_records(mrbc_vm *vm, mrbc_irep *irep, const uint8_t *bin, int *len) {
   int total_len = 0;
-  for(int i = 0; i < irep->nlocals - 1; i++) {
-    uint16_t symbol_id = bin_to_uint16(bin);
-    irep->lvar_sym_ids[i] = symbol_id;
-    bin += sizeof(uint16_t);
-    total_len += sizeof(uint16_t);
-  }
+
+  irep->lvar_sym_ids = (const uint8_t*)bin;
+  bin += sizeof(uint16_t) * (irep->nlocals - 1);
+  total_len += sizeof(uint16_t) * (irep->nlocals - 1);
 
   for(int i = 0; i < irep->rlen; i++) {
     int l = 0;
@@ -444,32 +426,23 @@ static void *load_lvar_records(mrbc_vm *vm, mrbc_irep *irep, const uint8_t *bin,
     total_len += l;
   }
 
-  *len = total_len;
+  if(len) *len = total_len;
   return NULL;
 }
 
 static void *load_lvar(mrbc_vm *vm, const uint8_t *bin) {
-  bin += sizeof(LVAR); // "LVAR"
-  uint32_t section_len = bin_to_uint32(bin); bin += sizeof(uint32_t);
+  bin += sizeof(LVAR) + sizeof(uint32_t); // "LVAR" + section_len
   uint32_t symbols_num = bin_to_uint32(bin); bin += sizeof(uint32_t);
   
-  char **symbols = (char**)mrbc_raw_calloc(symbols_num, sizeof(char*));
+  vm->lvar_symbols_num = symbols_num;
+  vm->lvar_symbols_tbl = bin;
 
   for(int i = 0; i < symbols_num; i++) {
-    uint16_t symbol_len = bin_to_uint16(bin); bin += sizeof(uint16_t);
-
-    char *symbol = (char*)mrbc_raw_calloc(symbol_len + 1, sizeof(char));
-    memcpy(symbol, bin, symbol_len);
-    symbol[symbol_len] = '\0';
-
-    symbols[i] = symbol;
-    bin += symbol_len;
+    uint16_t symbol_len = bin_to_uint16(bin);
+    bin += sizeof(uint16_t) + symbol_len * sizeof(uint8_t);
   }
 
-  int len;
-  load_lvar_records(vm, vm->top_irep, bin, &len);
-
-  vm->lvar_symbols = symbols;
+  load_lvar_records(vm, vm->top_irep, bin, NULL);
   
   return NULL;
 }

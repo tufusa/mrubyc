@@ -81,7 +81,7 @@ typedef struct IREP {
   struct IREP_DEBUG_INFO *debug_info;
 #endif
 #if defined(MRBC_PARSE_LVAR_SECTION)
-  uint16_t *lvar_sym_ids;
+  const uint8_t *lvar_sym_ids;
 #endif
 
   uint16_t ofs_pools;		//!< offset of data->tbl_pools.
@@ -194,10 +194,11 @@ typedef struct VM {
 
 #if defined(MRBC_PARSE_DBG_SECTION)
   uint16_t debug_filenames_num;
-  char **debug_filenames;
+  const uint8_t *debug_filenames_tbl;
 #endif
 #if defined(MRBC_PARSE_LVAR_SECTION)
-  char **lvar_symbols;
+  uint32_t lvar_symbols_num;
+  const uint8_t *lvar_symbols_tbl;
 #endif
 
   struct RProc    *ret_blk;		//!< Return block.
