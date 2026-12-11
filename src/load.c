@@ -406,7 +406,6 @@ static void mrbc_irep_debug_info_free(mrbc_irep_debug_info *info) {
   if(info->files) {
     for(int i = 0; i < info->flen; i++) {
       if (info->files[i]) {
-        mrbc_raw_free(info->files[i]->lines.ptr);
         mrbc_raw_free(info->files[i]);
       }
     }
